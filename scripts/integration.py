@@ -206,7 +206,9 @@ def test():
     step('无认证启动，等待周期首备份')
     ready(None, RCLONE_MANAGER_USER='', RCLONE_MANAGER_PASS='', BACKUP_INTERVAL='5s', S3_PREFIX='timer')
     assert invoke('list_workflows', None) == []
-    step(docker('exec', app, 'find', '/srv/rcm', '-maxdepth', '4', '-type', 'f'))
+    # 默认配置只有日志和锁文件, 创建首条用户配置后验证周期上传.
+    invoke('create_workflow', None, workflow=workflow('timer'))
+    step(docker('exec', app, 'find', '/srv/rcm', '-maxdepth', '5', '-type', 'f'))
     timer = Path('store/archive/timer/latest.json')
     for _ in range(60):
         if timer.exists():
