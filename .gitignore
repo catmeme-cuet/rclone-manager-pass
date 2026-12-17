@@ -1,0 +1,13 @@
+/.env*
+!.env.example
+*.pem
+*.key
+*.crt
+*.conf
+*.log
+*.tar.gz
+*.test
+/manager
+/coverage*
+/.idea/
+/.vscode/
