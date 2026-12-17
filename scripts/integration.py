@@ -195,7 +195,7 @@ def check_archive(version):
         assert any(p.startswith('data/') or '/data/' in p for p in files), '缺少业务设置'
         for path in files:
             assert secret.encode() not in tar.extractfile(path).read(), '归档含备份密钥'
-    step(f'归档 {version}，{len(files)} 个文件，SHA-256 校验通过')
+    step(f'归档 {version}, 文件 {files}, SHA-256 校验通过')
 
 
 def test():
@@ -206,6 +206,7 @@ def test():
     step('无认证启动，等待周期首备份')
     ready(None, RCLONE_MANAGER_USER='', RCLONE_MANAGER_PASS='', BACKUP_INTERVAL='5s', S3_PREFIX='timer')
     assert invoke('list_workflows', None) == []
+    step(docker('exec', app, 'find', '/srv/rcm', '-maxdepth', '4', '-type', 'f'))
     timer = Path('store/archive/timer/latest.json')
     for _ in range(60):
         if timer.exists():

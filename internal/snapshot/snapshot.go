@@ -31,7 +31,7 @@ func allowed(name string) bool {
 	if !strings.HasPrefix(name, "config/") && !strings.HasPrefix(name, "data/") {
 		return false
 	}
-	for _, p := range []string{"data/logs", "data/cache", "data/bin", "data/rclone", "data/rclone.exe"} {
+	for _, p := range []string{"data/logs", "data/cache", "data/bin", "data/rclone", "data/rclone.exe", "data/instance.lock", "data/send-to"} {
 		if name == p || strings.HasPrefix(name, p+"/") {
 			return false
 		}
@@ -200,9 +200,15 @@ func unpack(data []byte) (map[string][]byte, error) {
 	if n, e := io.Copy(io.Discard, bounded); e != nil || n != 0 || bounded.N == 0 {
 		return nil, errors.New("归档尾部异常")
 	}
-	var settings map[string]json.RawMessage
-	if err = json.Unmarshal(files["data/settings.json"], &settings); err != nil || settings == nil {
-		return nil, errors.New("缺少有效的 data/settings.json")
+	// 默认配置可延迟落盘. 有设置文件时验证内容, 不允许整个快照为空.
+	if len(files) == 0 {
+		return nil, errors.New("没有可备份的配置")
+	}
+	if b, ok := files["data/settings.json"]; ok {
+		var settings map[string]json.RawMessage
+		if err = json.Unmarshal(b, &settings); err != nil || settings == nil {
+			return nil, errors.New("无效的 data/settings.json")
+		}
 	}
 	return files, nil
 }
