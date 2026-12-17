@@ -1,0 +1,7 @@
+# 只发送编译 Manager 所需的模块文件和 Go 源码。
+**
+!go.mod
+!go.sum
+!cmd/manager/**/*.go
+!internal/**/*.go
+**/*_test.go
