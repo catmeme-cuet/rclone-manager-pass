@@ -225,8 +225,25 @@ func (m *Manager) Save(ctx context.Context) (string, error) {
 	if err = m.Store.Put(ctx, base(id)+".json", b); err != nil {
 		return "", err
 	}
-	// 不把损坏的历史计入保留数. 任何不明确的读取结果都中止清理.
-	keep := []string{id}
+	// 已完成读回校验, 优先提交新清单. 历史对象的可用性不应阻塞停机备份.
+	keep := append([]string{id}, ids[:min(len(ids), m.Retention-1)]...)
+	if err = m.publish(ctx, keep); err != nil {
+		return "", err
+	}
+	m.last = digest
+	m.fresh = false
+	slog.Info("配置已提交", "id", id, "bytes", len(data))
+	if len(ids) >= m.Retention {
+		if err := m.prune(ctx, ids, keep); err != nil {
+			slog.Warn("归档已提交, 历史清理未完成", "error", err)
+		}
+	}
+	return id, nil
+}
+
+// 核实保留的旧版本后再删除过期版本. 不确定的读取结果只影响清理.
+func (m *Manager) prune(ctx context.Context, ids, previous []string) error {
+	keep := []string{previous[0]}
 	var expired []string
 	for _, old := range ids {
 		_, _, err := m.load(ctx, old)
@@ -234,7 +251,7 @@ func (m *Manager) Save(ctx context.Context) (string, error) {
 			continue
 		}
 		if err != nil {
-			return "", err
+			return err
 		}
 		if len(keep) < m.Retention {
 			keep = append(keep, old)
@@ -242,21 +259,20 @@ func (m *Manager) Save(ctx context.Context) (string, error) {
 			expired = append(expired, old)
 		}
 	}
-	if err = m.publish(ctx, keep); err != nil {
-		return "", err
+	if !slices.Equal(keep, previous) {
+		if err := m.publish(ctx, keep); err != nil {
+			return err
+		}
 	}
-	m.last = digest
-	m.fresh = false
-	slog.Info("配置已提交", "id", id, "bytes", len(data))
 	for _, old := range expired {
 		for _, suffix := range []string{".json", ".tar.gz"} {
-			if err = m.Store.Delete(ctx, base(old)+suffix); err != nil {
+			if err := m.Store.Delete(ctx, base(old)+suffix); err != nil {
 				slog.Warn("清理失败", "id", old, "error", err)
 				break
 			}
 		}
 	}
-	return id, nil
+	return nil
 }
 
 // Inspect 提供 CLI 的只读查看和全量验证. 校验失败时保留各版本的结果.

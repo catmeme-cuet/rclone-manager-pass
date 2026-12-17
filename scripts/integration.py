@@ -73,7 +73,10 @@ def launch(**changes):
                RCLONE_MANAGER_SECRET=master)
     env.update(changes)
     Path('app.env').write_text(''.join(f'{k}={v}\n' for k, v in env.items()))
-    docker('create', '--name', app, *limits, '--env-file', 'app.env', image)
+    # 给临时 S3 使用固定 hosts 解析, 避免隔离网络 DNS 影响每个短命令的耗时.
+    ip = docker('inspect', '-f', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}', storage)
+    hosts = ['--add-host', 'storage:' + ip] if ip else []
+    docker('create', '--name', app, *limits, *hosts, '--env-file', 'app.env', image)
     docker('cp', 'ca.crt', app + ':/ci-ca.crt')
     docker('start', app)
     assert docker('inspect', '-f', '{{len .Mounts}}', app) == '0', '应用存在挂载'
