@@ -1,4 +1,4 @@
-// Package snapshot 只打包配置文件. 快照和恢复都在业务目录外暂存.
+// Package snapshot 在内存中创建受大小限制的配置快照, 在独立目录中验证和激活.
 package snapshot
 
 import (
@@ -111,10 +111,17 @@ func digest(files map[string][]byte) string {
 	}
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
+
+// ErrEmpty 表示上游尚未生成配置. 不能用空快照覆盖曾成功恢复的配置.
+var ErrEmpty = errors.New("没有可备份的配置")
+
 func Digest(root string) (string, error) {
 	files, err := capture(root)
 	if err != nil {
 		return "", err
+	}
+	if len(files) == 0 {
+		return "", ErrEmpty
 	}
 	return digest(files), nil
 }

@@ -206,6 +206,7 @@ def test():
     step('无认证启动，等待周期首备份')
     ready(None, RCLONE_MANAGER_USER='', RCLONE_MANAGER_PASS='', BACKUP_INTERVAL='5s', S3_PREFIX='timer')
     assert invoke('list_workflows', None) == []
+    assert backup() == 'empty', '全新空实例无需归档'
     # 默认配置只有日志和锁文件, 创建首条用户配置后验证周期上传.
     invoke('create_workflow', None, workflow=workflow('timer'))
     step(docker('exec', app, 'find', '/srv/rcm', '-maxdepth', '5', '-type', 'f'))
@@ -222,6 +223,10 @@ def test():
     assert b'<html' in request('/', auth=None).lower()
     request('/api/invoke', dict(command='list_workflows', args={}), auth=None, expected=401)
     assert invoke('list_workflows') == [] and not latest.exists()
+    wanted = {'Transfers': 8, 'Checkers': 16, 'BufferSize': 8388608, 'MaxBufferMemory': 268435456}
+    flags = {f['FieldName']: f.get('Value') for f in invoke('get_backend_flags') if f.get('FieldName') in wanted}
+    step(f'新实例 rclone 引擎参数 {flags}')
+    assert flags == wanted, '引擎启动参数与默认值不符'
     invoke('create_remote', name='sample', rcloneType='s3', parameters=dict(
         provider='Other', endpoint=endpoint, region='us-east-1', force_path_style='true',
         access_key_id=remote_id, secret_access_key=remote_key))

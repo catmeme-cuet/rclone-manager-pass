@@ -37,6 +37,7 @@ type Manager struct {
 	Root, Version, Secret string
 	Retention             int
 	last                  string
+	fresh                 bool
 }
 
 type manifest struct {
@@ -142,6 +143,7 @@ func (m *Manager) Restore(ctx context.Context, requested string) error {
 		}
 		ids = []string{requested}
 	} else if len(keys) == 0 {
+		m.fresh = true
 		slog.Info("已确认 S3 前缀为空, 首次启动")
 		return nil
 	} else if slices.Contains(keys, indexKey) {
@@ -188,6 +190,9 @@ func (m *Manager) Restore(ctx context.Context, requested string) error {
 // Save 先读回验证新版本, 最后移动清单指针. 失败保留上次成功摘要.
 func (m *Manager) Save(ctx context.Context) (string, error) {
 	digest, err := snapshot.Digest(m.Root)
+	if errors.Is(err, snapshot.ErrEmpty) && m.fresh && m.last == "" {
+		return "empty", nil
+	}
 	if err != nil {
 		return "", err
 	}
@@ -241,6 +246,7 @@ func (m *Manager) Save(ctx context.Context) (string, error) {
 		return "", err
 	}
 	m.last = digest
+	m.fresh = false
 	slog.Info("配置已提交", "id", id, "bytes", len(data))
 	for _, old := range expired {
 		for _, suffix := range []string{".json", ".tar.gz"} {
