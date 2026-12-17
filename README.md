@@ -6,7 +6,7 @@
 
 1. 创建一个私有 Bucket，分配独占的非空前缀。准备允许列举前缀、读写和删除其对象的 S3 密钥。不要给程序建桶权限。前缀必须只有一个写入实例，更新时先停旧容器，禁用滚动发布、自动扩容和休眠。
 2. 复制 [环境变量模板](.env.example)，把实际密钥放入平台 Secret。用 `openssl rand -hex 32` 生成一次 `RCLONE_MANAGER_SECRET`，安全保留原值。它保护上游凭据并参与归档密钥校验。更换或丢失它会使现有版本无法恢复。
-3. 部署镜像 `ghcr.io/catmeme-cuet/rclone-manager-pass:v0.1.0-alpha.1`，不添加卷和启动命令。平台入口使用 HTTPS，指向容器的 `PORT`，默认 8080。保留 60 秒停机时间，启动宽限期需考虑恢复下载和失败重试。镜像以 root 启动管理进程，再以 UID/GID 1000 运行 Web 服务。需要可写的临时文件系统。
+3. 部署镜像 `ghcr.io/catmeme-cuet/rclone-manager-pass:v0.10`，不添加卷和启动命令。平台入口使用 HTTPS，指向容器的 `PORT`，默认 8080。保留 60 秒停机时间，启动宽限期需考虑恢复下载和失败重试。镜像以 root 启动管理进程，再以 UID/GID 1000 运行 Web 服务。需要可写的临时文件系统。
 4. 打开 Web UI 添加 Remote 或 Workflow。有终端时运行 `manager backup` 和 `manager backup verify`，确认首份配置可用后再做重建演练。只有日志和锁文件的初始状态会返回 `empty`，不会创建空归档。
 
 **公网访问请先设认证。** 同时设置 `RCLONE_MANAGER_USER` 和 `RCLONE_MANAGER_PASS` 可启用上游认证。只填其中之一会启动失败。两项都留空时服务没有内置访问保护，应配置平台访问控制。任何可访问未受保护管理界面的人都可能读取、修改或删除网盘数据。
@@ -50,10 +50,12 @@ RCLONE_MANAGER_PASS=<web-password>
 
 ## 版本与验收
 
-Alpha 使用 [Server 0.3.8 源码](https://github.com/Zarestia-Dev/rclone-manager/tree/bcc49c35cbe5a4b49bfbda3c4b06acc8c7bdc65d) 和 [rclone 1.76.0](https://github.com/rclone/rclone/tree/v1.76.0)，从锁定摘要的官方镜像复制二进制。Web UI 内更新的二进制不随配置恢复。新镜像和旧归档的版本兼容性需单独核对，升级前请复制并保留整组清单与归档。
+`v0.10` 使用 [Server 0.3.8 源码](https://github.com/Zarestia-Dev/rclone-manager/tree/bcc49c35cbe5a4b49bfbda3c4b06acc8c7bdc65d) 和 [rclone 1.76.0](https://github.com/rclone/rclone/tree/v1.76.0)，从锁定摘要的官方镜像复制二进制。Web UI 内更新的二进制不随配置恢复。新镜像和旧归档的版本兼容性需单独核对，升级前请复制并保留整组清单与归档。
 
 目标为 2 vCPU 和 1 GB 内存。引擎启动默认值为 `transfers=8`、`checkers=16`、`buffer-size=8M`、`max-buffer-memory=256M`。上游 Web UI 新建 Remote 时可能套用自己的 Backend Profile，包含 32M 和 2G 缓冲预设。请在保存前核对 Profile。任务及用户显式配置可以覆盖默认值。缓冲上限不限制整个容器，多任务和分块上传的内存可能叠加。跨网盘复制可能消耗平台出站流量。镜像不提供 FUSE 特权或额外协议端口。
 
-[GitHub Actions](../../actions) 在 Linux amd64 上运行 Go 检查和临时 HTTPS S3 集成测试。测试限制容器为 2 CPU、1 GB，使用 rclone serve s3、临时凭据和缩短的检查周期。覆盖认证、创建测试 Remote、Workflow、真实对象读取、周期归档、去重、轮换、SIGTERM、无卷重建、指定版本、清单修复、损坏回退和启动时 S3 不可达。测试不覆盖真实 B2、网盘 OAuth、完整 Vault、长周期与高负载、ARM 原生服务运行。请先用可丢弃数据演练恢复。
+此前的 `v0.1.0-alpha.1` 已在 amd64 服务器上通过 Garage v2.5.0 和内部 HTTPS 实测。删除无卷容器后，重建实例恢复了 Workflow 并读回 1 MiB 测试对象。运行中停止 Garage 后 Web 仍可用，恢复连接后自动提交并再次通过冷启动验证。
+
+[GitHub Actions](https://github.com/catmeme-cuet/rclone-manager-pass/actions) 在 Linux amd64 上运行 Go 检查和临时 HTTPS S3 集成测试。测试限制容器为 2 CPU、1 GB，使用 rclone serve s3、临时凭据和缩短的检查周期。覆盖认证、创建测试 Remote、Workflow、真实对象读取、周期归档、去重、轮换、SIGTERM、无卷重建、指定版本、清单修复、损坏回退和启动时 S3 不可达。测试不覆盖真实 B2、网盘 OAuth、完整 Vault、长周期与高负载、ARM 原生服务运行。请先用可丢弃数据演练恢复。
 
 开发检查运行 `go vet ./...`、`go test -race ./...`。Docker 验收运行 `docker build -t rcm:ci .` 和 `bash scripts/integration.sh rcm:ci`，需要 Linux Docker、Python 3、OpenSSL。详见 [设计文档](DESIGN.md) 和 [GPL-3.0 许可证](LICENSE)。本项目为独立封装，非上游官方发行版。

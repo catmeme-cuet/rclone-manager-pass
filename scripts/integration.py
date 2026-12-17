@@ -75,7 +75,8 @@ def launch(**changes):
     Path('app.env').write_text(''.join(f'{k}={v}\n' for k, v in env.items()))
     # 给临时 S3 使用固定 hosts 解析, 避免隔离网络 DNS 影响每个短命令的耗时.
     ip = docker('inspect', '-f', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}', storage)
-    hosts = ['--add-host', 'storage:' + ip] if ip else []
+    # Docker 29 对已停止的容器可能返回 invalid IP. 故障测试此时应跳过 hosts 映射.
+    hosts = ['--add-host', 'storage:' + ip] if ip and ip != 'invalid IP' else []
     docker('create', '--name', app, *limits, *hosts, '--env-file', 'app.env', image)
     docker('cp', 'ca.crt', app + ':/ci-ca.crt')
     docker('start', app)

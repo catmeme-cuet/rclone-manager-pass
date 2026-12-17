@@ -1,6 +1,6 @@
 services:
   rclone-manager-pass:
-    image: ghcr.io/catmeme-cuet/rclone-manager-pass:v0.1.0-alpha.1
+    image: ghcr.io/catmeme-cuet/rclone-manager-pass:v0.10
     env_file: .env
     ports:
       - "127.0.0.1:8080:${PORT:-8080}"

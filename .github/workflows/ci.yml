@@ -106,7 +106,7 @@ jobs:
         run: |
           set -euo pipefail
           {
-            echo '## Published image (alpha)'
+            echo '## Published image'
             printf '\n- Version: `%s:%s`\n' "$IMAGE" "$VERSION"
             printf -- '- Source: `%s`\n' "$REVISION"
             printf -- '- SHA tag: `%s:sha-%s`\n' "$IMAGE" "$REVISION"
